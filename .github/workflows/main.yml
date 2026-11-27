@@ -1,0 +1,36 @@
+name: Build Calypso ISO
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Initialize Arch & Install Dependencies
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          sed -i '/^#\[multilib\]/,/^#Include = \/etc\/pacman.d\/mirrorlist/ s/^#//' /etc/pacman.conf
+          pacman -Syu --needed --noconfirm archiso git sudo
+
+      - name: Build ISO as non-root user
+        run: |
+          useradd -m -G wheel -s /bin/bash builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
+          cp calypso-build.sh /home/builder/
+          chown builder:builder /home/builder/calypso-build.sh
+          su - builder -c "sed -i 's/\r$//' ~/calypso-build.sh && chmod +x ~/calypso-build.sh && ~/calypso-build.sh"
+          mv /home/builder/out ./out
+
+      - name: Upload ISO Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: calypso-linux-iso
+          path: out/*.iso
+          archive: false
